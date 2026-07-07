@@ -52,7 +52,7 @@ Recommended repository layout
 - `README.md` — this file.
 - `pyproject.toml` / `requirements.txt` — dependency and packaging information.
 - `LICENSE` and `.gitignore`.
-- `src/paii/` — package source code
+- `paii/` — package source code
   - `__init__.py` — package exports and version
   - `app.py` — `PAIISystem` orchestration (public API: `add`, `ingest_pdf`,
     `search`).
@@ -77,23 +77,23 @@ Recommended repository layout
 
 Per-file responsibilities (brief)
 --------------------------------
-- `src/paii/app.py`: Compose components, validate inputs, and expose the
+- `paii/app.py`: Compose components, validate inputs, and expose the
   programmatic API used by the CLI and tests. Handles high-level operations
   (ingest, add, search) and error reporting.
-- `src/paii/cli.py`: Minimal command-line interface that maps flags to the
+- `paii/cli.py`: Minimal command-line interface that maps flags to the
   `app` API and handles environment variables for provider configuration.
-- `src/paii/embeddings.py`: Abstraction for embeddings providers. Each
+- `paii/embeddings.py`: Abstraction for embeddings providers. Each
   provider must return a NumPy `np.float32` array with shape `(N, dim)`.
   Implement batching, retries, and OpenAI key validation here.
-- `src/paii/db.py`: Encapsulate FAISS logic and metadata mapping. Ensure
+- `paii/db.py`: Encapsulate FAISS logic and metadata mapping. Ensure
   atomic writes, validate vector shapes, and provide clear `Result` objects
   containing `text`, `score`, and `metadata`.
-- `src/paii/pdf.py`: Extract text with `PyMuPDF` (`fitz`), chunk into
+- `paii/pdf.py`: Extract text with `PyMuPDF` (`fitz`), chunk into
   paragraphs/sentences with overlap, and return items ready for embedding and
   indexing.
-- `src/paii/utils.py`: Reusable helpers for chunking, cleaning, vector
+- `paii/utils.py`: Reusable helpers for chunking, cleaning, vector
   normalization, and scoring conversions (distance -> similarity).
-- `src/paii/config.py`: Centralized defaults and environment-driven
+- `paii/config.py`: Centralized defaults and environment-driven
   overrides for model names, index paths, and other runtime configuration.
 
 Data format recommendations
