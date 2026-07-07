@@ -44,23 +44,33 @@ class FaissStore:
         self.index = faiss.IndexIDMap2(base)
 
         self.metadata: Dict[int, Dict[str, Any]] = {}
+        self._hash_to_id: Dict[str, int] = {}
         self._load()
+
+    def _validate_loaded_index(self, loaded) -> None:
+        if not isinstance(loaded, faiss.IndexIDMap2):
+            raise TypeError(
+                f"Index at {self.index_path} is {type(loaded).__name__}, not IndexIDMap2. "
+                f"Wrapping it would desync FAISS ids from metadata ids. "
+                f"The index needs to be rebuilt from source documents."
+            )
+        if loaded.d != self.dim:
+            raise ValueError(
+                f"Index at {self.index_path} has dimension {loaded.d} but store expects {self.dim}. "
+                f"Check which embedding provider built the existing index."
+            )
 
     def _load(self):
         if self.index_path.exists():
             try:
                 loaded = faiss.read_index(str(self.index_path))
-                try:
-                    _ = loaded.add_with_ids
-                    self.index = loaded
-                except Exception:
-                    self.index = faiss.IndexIDMap2(loaded)
-                logger.info(f"Loaded FAISS index from {self.index_path}")
             except Exception as e:
-                logger.warning(f"Failed to load FAISS index: {e}. Starting fresh.")
-                base = faiss.IndexFlatIP(self.dim) if self.metric == "cosine" else faiss.IndexFlatL2(self.dim)
-                self.index = faiss.IndexIDMap2(base)
-
+                logger.warning(f"Failed to read FAISS index: {e}. Starting fresh.")
+                loaded = None
+            if loaded is not None:
+                self._validate_loaded_index(loaded)
+                self.index = loaded
+                logger.info(f"Loaded FAISS index from {self.index_path}")
         if self.metadata_path.exists():
             try:
                 with open(self.metadata_path, "r") as f:
@@ -71,6 +81,9 @@ class FaissStore:
                             if entry_id is not None:
                                 self.metadata[int(entry_id)] = entry
                                 self.next_id = max(self.next_id, int(entry_id) + 1)
+                                entry_hash = entry.get("text_hash")
+                                if entry_hash is not None:
+                                    self._hash_to_id[entry_hash] = int(entry_id)
                         except json.JSONDecodeError as je:
                             logger.warning(f"Skipping malformed JSON at line {line_num}: {je}")
                 logger.info(f"Loaded {len(self.metadata)} metadata entries from {self.metadata_path}")
@@ -78,14 +91,10 @@ class FaissStore:
                 logger.warning(f"Failed to load metadata: {e}. Starting fresh.")
 
     def _save(self):
-        try:
-            temp_index = str(self.index_path) + ".tmp"
-            faiss.write_index(self.index, temp_index)
-            os.replace(temp_index, str(self.index_path))
-        except Exception as e:
-            logger.error(f"Failed to save FAISS index: {e}")
-            raise
-
+        # Metadata is written first. If the index write then fails, the extra
+        # metadata row is inert (no vector, so search never returns it) but its
+        # id stays reserved via next_id. Index-first would leave an orphan
+        # vector whose id could be re-assigned on reload, desyncing ids.
         try:
             temp_metadata = str(self.metadata_path) + ".tmp"
             with open(temp_metadata, "w") as f:
@@ -96,16 +105,23 @@ class FaissStore:
             logger.error(f"Failed to save metadata: {e}")
             raise
 
+        try:
+            temp_index = str(self.index_path) + ".tmp"
+            faiss.write_index(self.index, temp_index)
+            os.replace(temp_index, str(self.index_path))
+        except Exception as e:
+            logger.error(f"Failed to save FAISS index: {e}")
+            raise
+
     def add(self, text: str, vector: np.ndarray, metadata: Optional[Dict[str, Any]] = None) -> int:
         vec = ensure_2d_float32(vector)
         if vec.shape[1] != self.dim:
             raise ValueError(f"Vector dimension {vec.shape[1]} does not match store dim {self.dim}")
 
         text_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
-        for entry in self.metadata.values():
-            if entry.get("text_hash") == text_hash:
-                logger.warning("Duplicate text detected via hash. Skipping.")
-                return entry["id"]
+        if text_hash in self._hash_to_id:
+            logger.warning("Duplicate text detected via hash. Skipping.")
+            return self._hash_to_id[text_hash]
 
         entry_id = self.next_id
         ids = np.array([entry_id], dtype=np.int64)
@@ -114,10 +130,7 @@ class FaissStore:
         if self.metric == "cosine":
             vec_to_add = normalize_vectors(vec)
 
-        try:
-            self.index.add_with_ids(vec_to_add, ids)
-        except Exception:
-            self.index.add(vec_to_add)
+        self.index.add_with_ids(vec_to_add, ids)
 
         self.next_id += 1
 
@@ -129,6 +142,7 @@ class FaissStore:
             "created_at": datetime.utcnow().isoformat() + "Z",
         })
         self.metadata[entry_id] = entry_metadata
+        self._hash_to_id[text_hash] = entry_id
 
         self._save()
         logger.info(f"Added entry {entry_id}: {text[:50]}...")
@@ -174,6 +188,7 @@ class FaissStore:
             base = faiss.IndexFlatL2(self.dim)
         self.index = faiss.IndexIDMap2(base)
         self.metadata.clear()
+        self._hash_to_id.clear()
         self.next_id = 0
         self._save()
 
