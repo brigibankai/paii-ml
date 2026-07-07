@@ -3,11 +3,11 @@ from paii.pdf import PdfProcessor
 
 def test_chunk_page_paragraphs_and_metadata():
     text = """
-    Paragraph one line one.
+    Paragraph one has enough content to clear the fragment threshold on its own.
 
-    Paragraph two has more content and should be grouped together.
+    Paragraph two also has more than enough content and should be kept as its own chunk.
 
-    Paragraph three is short.
+    Paragraph three carries sufficient text to stand alone as well.
     """
 
     proc = PdfProcessor(chunk_size=200)

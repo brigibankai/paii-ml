@@ -39,10 +39,10 @@ def test_clean_text():
     result = clean_text(text)
     assert result == "Hello world with spaces"
     
-    # Newlines
+    # Newlines are preserved (paragraph breaks matter for chunking)
     text = "Hello\n\nworld\n"
     result = clean_text(text)
-    assert "\n" not in result
+    assert result == "Hello\n\nworld"
 
 
 def test_chunk_by_length():

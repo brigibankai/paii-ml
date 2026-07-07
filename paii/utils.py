@@ -55,8 +55,13 @@ def clean_text(text: str) -> str:
         Cleaned text.
     """
     text = text.strip()
-    # Normalize newlines to single space
-    text = re.sub(r'\s+', ' ', text)
+    # Collapse runs of spaces/tabs but preserve newlines so paragraph
+    # boundaries survive for paragraph-based chunking downstream.
+    text = re.sub(r'[^\S\n]+', ' ', text)
+    # Strip trailing/leading spaces around newlines so blank lines are truly empty
+    text = re.sub(r' ?\n ?', '\n', text)
+    # Cap runs of 3+ newlines at 2 (one blank line = paragraph break)
+    text = re.sub(r'\n{3,}', '\n\n', text)
     return text
 
 
@@ -81,23 +86,32 @@ def chunk_by_length(
     -------
     List[str]
         List of chunks.
+
+    Raises
+    ------
+    ValueError
+        If overlap >= chunk_size (would never advance through the text).
     """
+    if overlap >= chunk_size:
+        raise ValueError(
+            f"overlap ({overlap}) must be smaller than chunk_size ({chunk_size})"
+        )
+
     text = text.strip()
     if not text:
         return []
-    
+
     chunks = []
     start = 0
-    
+
     while start < len(text):
         end = min(start + chunk_size, len(text))
         chunk = text[start:end]
         chunks.append(chunk)
-        
+
         # Move start with overlap
         start = end - overlap if end < len(text) else len(text)
-        start = max(start, end - overlap) if chunks else end
-    
+
     return chunks
 
 
