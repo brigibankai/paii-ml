@@ -148,6 +148,70 @@ class FaissStore:
         logger.info(f"Added entry {entry_id}: {text[:50]}...")
         return entry_id
 
+    def add_bulk(
+        self,
+        texts: List[str],
+        vectors: np.ndarray,
+        metadata_list: Optional[List[Optional[Dict[str, Any]]]] = None,
+    ) -> List[int]:
+        """
+        Add many entries at once, persisting to disk exactly once at the end.
+
+        Same dedup-by-hash behavior as add(): duplicates (against the store
+        or earlier items in the batch) return the existing id.
+        """
+        vecs = ensure_2d_float32(vectors)
+        if vecs.shape[0] != len(texts):
+            raise ValueError(f"Got {len(texts)} texts but {vecs.shape[0]} vectors")
+        if vecs.shape[1] != self.dim:
+            raise ValueError(f"Vector dimension {vecs.shape[1]} does not match store dim {self.dim}")
+        if metadata_list is None:
+            metadata_list = [None] * len(texts)
+        if len(metadata_list) != len(texts):
+            raise ValueError(f"Got {len(texts)} texts but {len(metadata_list)} metadata entries")
+
+        if self.metric == "cosine":
+            vecs = normalize_vectors(vecs)
+
+        ids: List[int] = []
+        new_rows: List[int] = []
+        new_entries: Dict[int, Dict[str, Any]] = {}
+        batch_hash_to_id: Dict[str, int] = {}
+        next_id = self.next_id
+
+        for row, (text, metadata) in enumerate(zip(texts, metadata_list)):
+            text_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            existing = self._hash_to_id.get(text_hash, batch_hash_to_id.get(text_hash))
+            if existing is not None:
+                logger.warning("Duplicate text detected via hash. Skipping.")
+                ids.append(existing)
+                continue
+
+            entry_id = next_id
+            next_id += 1
+            entry_metadata = metadata.copy() if metadata else {}
+            entry_metadata.update({
+                "id": entry_id,
+                "text": text,
+                "text_hash": text_hash,
+                "created_at": datetime.utcnow().isoformat() + "Z",
+            })
+            new_entries[entry_id] = entry_metadata
+            batch_hash_to_id[text_hash] = entry_id
+            new_rows.append(row)
+            ids.append(entry_id)
+
+        if new_rows:
+            new_ids = np.array([ids[r] for r in new_rows], dtype=np.int64)
+            self.index.add_with_ids(vecs[new_rows], new_ids)
+            self.metadata.update(new_entries)
+            self._hash_to_id.update(batch_hash_to_id)
+            self.next_id = next_id
+            self._save()
+            logger.info(f"Added {len(new_rows)} entries in bulk ({len(texts) - len(new_rows)} duplicates skipped)")
+
+        return ids
+
     def search(self, query_vector: np.ndarray, top_k: int = 3) -> List[SearchResult]:
         qvec = ensure_2d_float32(query_vector)
         if qvec.shape[1] != self.dim:

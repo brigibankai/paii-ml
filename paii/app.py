@@ -116,21 +116,14 @@ class PAIISystem:
         List[int]
             IDs assigned to each entry.
         """
-        if metadata_list is None:
-            metadata_list = [None] * len(texts)
-        
         logger.info(f"Adding {len(texts)} texts to database")
-        
+
         # Embed all texts at once
         embeddings = self.embedding_model.embed(texts)
         embeddings = ensure_2d_float32(embeddings)
-        
-        ids = []
-        for text, emb, metadata in zip(texts, embeddings, metadata_list):
-            entry_id = self.vector_db.add(text, emb.reshape(1, -1), metadata=metadata)
-            ids.append(entry_id)
-        
-        return ids
+
+        # Single bulk add: one save at the end instead of one per chunk
+        return self.vector_db.add_bulk(texts, embeddings, metadata_list=metadata_list)
     
     def ingest_pdf(self, pdf_path: str, source_name: Optional[str] = None) -> int:
         """
@@ -152,11 +145,12 @@ class PAIISystem:
         
         # Extract and chunk
         chunks = self.pdf_processor.process(pdf_path, source_name=source_name)
-        
-        # Embed and add
-        texts = [chunk["text"] for chunk in chunks]
+
+        # Pop text out of the metadata dicts: the store keeps it as the
+        # entry's main "text" field, so leaving it in metadata stores it twice.
+        texts = [chunk.pop("text") for chunk in chunks]
         self.add_bulk(texts, metadata_list=chunks)
-        
+
         logger.info(f"Ingested {len(chunks)} chunks from PDF")
         return len(chunks)
     
