@@ -124,64 +124,14 @@ pip install -r requirements.txt
 Ingest a PDF using local embeddings:
 
 ```bash
-python -m src.paii.cli --pdf examples/sample.pdf --provider local
+python -m paii.cli --provider local pdf archive/example.pdf
 ```
 
 Query the index:
 
 ```bash
-python -m src.paii.cli --query "What is the main idea of chapter 2?" --top-k 5
+python -m paii.cli search "What is the main idea of chapter 2?" --top-k 5
 ```
 
-Migration notes (from current project)
--------------------------------------
-- Replace the newline-joined `text_data.txt` with `text_data.jsonl` to preserve
-  metadata and enable robust deduplication and provenance tracking.
-- Consolidate duplicated code in `paii.py` and `paii2.py` into the
-  package structure under `src/paii/`.
-- Validate and enforce embedding shapes/dtypes before adding to FAISS.
-
-Next steps I can take
----------------------
-- Scaffold the `src/paii/` package and implement core modules
-  (`embeddings.py`, `db.py`, `pdf.py`, `cli.py`).
-- Add unit tests and a minimal `pyproject.toml` / `requirements.txt`.
-
-Tell me which next step you want and I will scaffold it.
-This method fully runs locally using FAISS for vector search and sentence-transformers for text embeddings. No external API calls (e.g., OpenAI) are needed.
-
-Key Components
-Text Embedding Model
-
-Uses sentence-transformers (all-MiniLM-L6-v2) to convert text into vector embeddings.
-FAISS Vector Store
-
-A flat L2 index (IndexFlatL2) is created to store and search for embeddings.
-This index enables fast similarity search.
-Core Functions
-
-process_input(): Handles CLI input.
-embed_text(text): Converts text into an embedding.
-add_to_db(text): Converts text to an embedding and stores it in FAISS.
-search_db(query, top_k=3): Searches for the most similar stored embeddings in FAISS.
-How It Works
-User provides input text.
-Embedding is generated using sentence-transformers.
-Text embedding is stored in FAISS (add_to_db).
-User queries the system, and FAISS searches for the most similar stored text (search_db).
-Pros & Cons
-✅ Fully local (No API calls, No internet required).
-✅ Cost-free (No OpenAI API costs).
-✅ Fast (FAISS optimizes nearest neighbor search).
-
-⚠️ Embedding quality is lower compared to OpenAI’s models.
-⚠️ Limited to pre-trained transformer model (all-MiniLM-L6-v2).
-⚠️ No text generation (Unlike OpenAI’s completion models).
-
-When to Use This?
-If you want full privacy and zero API costs.
-If you only need fast similarity search and not AI-generated responses.
-If you plan to scale locally without cloud dependencies.
-
-
-i am updating this project to use both local and openai embeddings
+Alternatively, install the package (`pip install -e .`) and use the `paii`
+console script defined in `pyproject.toml` in place of `python -m paii.cli`.

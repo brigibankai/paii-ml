@@ -7,10 +7,10 @@ name = "paii-systems"
 version = "0.1.0"
 description = "Local-first vector search tool with support for local and OpenAI embeddings"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 license = "MIT"
 authors = [
-    {name = "Developer", email = "dev@example.com"}
+    {name = "Brigido Bautista", email = "brigido.j.bautista@gmail.com"}
 ]
 
 dependencies = [
@@ -18,10 +18,12 @@ dependencies = [
     "faiss-cpu>=1.7.0",
     "sentence-transformers>=2.2.0",
     "PyMuPDF>=1.22.0",
-    "openai>=1.0.0",
 ]
 
 [project.optional-dependencies]
+openai = [
+    "openai>=1.0.0",
+]
 dev = [
     "pytest>=7.0",
     "pytest-cov>=4.0",

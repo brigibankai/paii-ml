@@ -14,7 +14,7 @@ import logging
 from pathlib import Path
 from typing import List, Optional, Dict, Any
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 import hashlib
 
 from paii.utils import ensure_2d_float32, score_from_distance, normalize_vectors
@@ -139,7 +139,7 @@ class FaissStore:
             "id": entry_id,
             "text": text,
             "text_hash": text_hash,
-            "created_at": datetime.utcnow().isoformat() + "Z",
+            "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         })
         self.metadata[entry_id] = entry_metadata
         self._hash_to_id[text_hash] = entry_id
@@ -194,7 +194,7 @@ class FaissStore:
                 "id": entry_id,
                 "text": text,
                 "text_hash": text_hash,
-                "created_at": datetime.utcnow().isoformat() + "Z",
+                "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             })
             new_entries[entry_id] = entry_metadata
             batch_hash_to_id[text_hash] = entry_id
