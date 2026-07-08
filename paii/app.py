@@ -4,6 +4,7 @@ Composes embedding model, vector database, and PDF processor.
 """
 
 import logging
+from pathlib import Path
 from typing import List, Optional, Dict, Any
 
 from paii.embeddings import EmbeddingModel, EmbeddingFactory
@@ -23,11 +24,12 @@ class PAIISystem:
         embedding_model: Optional[EmbeddingModel] = None,
         vector_db: Optional[FaissStore] = None,
         embedding_provider: str = "local",
+        ocr_processor=None,
         **embedding_kwargs
     ):
         """
         Initialize PAIISystem.
-        
+
         Parameters
         ----------
         embedding_model : Optional[EmbeddingModel]
@@ -36,6 +38,9 @@ class PAIISystem:
             Vector database instance. If None, creates default FAISS store.
         embedding_provider : str
             Provider name if creating embedding model ("local" or "openai").
+        ocr_processor : Optional[OCRProcessor]
+            OCR processor for ingest_image(). If None, one is created lazily
+            on first use (requires the `ocr` extra + Tesseract installed).
         **embedding_kwargs
             Additional kwargs for embedding model creation.
         """
@@ -59,7 +64,10 @@ class PAIISystem:
             chunk_size=config.DEFAULT_CHUNK_SIZE,
             chunk_overlap=config.DEFAULT_CHUNK_OVERLAP
         )
-        
+
+        # Created lazily on first ingest_image() call unless provided
+        self._ocr_processor = ocr_processor
+
         logger.info(
             f"Initialized PAIISystem with "
             f"embedding_dim={embedding_model.dim}, "
@@ -153,7 +161,50 @@ class PAIISystem:
 
         logger.info(f"Ingested {len(chunks)} chunks from PDF")
         return len(chunks)
-    
+
+    def ingest_image(self, image_path: str, source_name: Optional[str] = None) -> int:
+        """
+        OCR a standalone image file, chunk the recognized text, embed, and
+        store it — the same downstream pipeline as ingest_pdf(), just with
+        OCR instead of a PDF text layer as the source of the text.
+
+        Parameters
+        ----------
+        image_path : str
+            Path to an image file (png/jpg/tiff/...).
+        source_name : Optional[str]
+            Human-readable name for the source. Defaults to the filename.
+
+        Returns
+        -------
+        int
+            Number of chunks added.
+        """
+        logger.info(f"OCR-ingesting image: {image_path}")
+
+        if self._ocr_processor is None:
+            from paii.ocr import OCRProcessor
+
+            self._ocr_processor = OCRProcessor()
+
+        text = self._ocr_processor.extract_text_from_path(image_path)
+
+        if source_name is None:
+            source_name = Path(image_path).name
+
+        # Reuse PdfProcessor's paragraph/fragment-aware chunking — it only
+        # needs text + a page number, it doesn't care that this text came
+        # from OCR rather than a PDF text layer.
+        chunks = self.pdf_processor.chunk_page(text, page_num=1)
+        for c in chunks:
+            c["source"] = source_name
+
+        texts = [chunk.pop("text") for chunk in chunks]
+        self.add_bulk(texts, metadata_list=chunks)
+
+        logger.info(f"Ingested {len(chunks)} chunks from image")
+        return len(chunks)
+
     def search(self, query: str, top_k: int = 3) -> List[SearchResult]:
         """
         Search for similar texts in the database.

@@ -55,6 +55,20 @@ def create_parser() -> argparse.ArgumentParser:
         help="Source name (default: filename)"
     )
     
+    # Image command
+    image_parser = subparsers.add_parser("image", help="OCR and ingest an image file")
+    image_parser.add_argument(
+        "path",
+        type=str,
+        help="Path to image file (png/jpg/tiff/...)"
+    )
+    image_parser.add_argument(
+        "--source",
+        type=str,
+        default=None,
+        help="Source name (default: filename)"
+    )
+
     # Search command
     search_parser = subparsers.add_parser("search", help="Search the index")
     search_parser.add_argument(
@@ -136,7 +150,11 @@ def main():
         elif args.command == "pdf":
             num_chunks = system.ingest_pdf(args.path, source_name=args.source)
             print(f"✅ Ingested {num_chunks} chunks from PDF")
-        
+
+        elif args.command == "image":
+            num_chunks = system.ingest_image(args.path, source_name=args.source)
+            print(f"✅ OCR'd and ingested {num_chunks} chunks from image")
+
         elif args.command == "search":
             results = system.search(args.query, top_k=args.top_k)
             if not results:
