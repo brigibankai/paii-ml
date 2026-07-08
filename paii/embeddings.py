@@ -62,11 +62,9 @@ class OpenAIEmbedding(EmbeddingModel):
     """Remote embedding using OpenAI API with simple retries and batching."""
 
     def __init__(self, api_key: Optional[str] = None, model: str = "text-embedding-3-small", batch_size: int = 100):
-        import os
+        from paii import api_keys
 
-        self.api_key = api_key or os.getenv("OPENAI_API_KEY")
-        if not self.api_key:
-            raise ValueError("OpenAI API key not provided. Set OPENAI_API_KEY env var or pass api_key.")
+        self.api_key = api_key or api_keys.get("openai")
 
         try:
             from openai import OpenAI

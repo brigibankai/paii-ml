@@ -33,9 +33,9 @@ class OpenAILLM(LLMModel):
         except Exception as exc:  # pragma: no cover - environment dependent
             raise RuntimeError("openai package is required for OpenAILLM") from exc
 
-        if api_key:
-            self._openai.api_key = api_key
+        from paii import api_keys
 
+        self._openai.api_key = api_key or api_keys.get("openai")
         self.model = model
 
     def generate(self, prompt: str, max_tokens: int = 256, temperature: float = 0.0) -> str:
@@ -87,11 +87,13 @@ class DeepseekLLM(LLMModel):
 
     DEFAULT_ENDPOINT = "https://api.deepseek.ai/v1/generate"
 
-    def __init__(self, api_key: str, endpoint: Optional[str] = None):
+    def __init__(self, api_key: Optional[str] = None, endpoint: Optional[str] = None):
         import requests
 
+        from paii import api_keys
+
         self._requests = requests
-        self.api_key = api_key
+        self.api_key = api_key or api_keys.get("deepseek")
         self.endpoint = endpoint or self.DEFAULT_ENDPOINT
 
     def generate(self, prompt: str, max_tokens: int = 256, temperature: float = 0.0) -> str:
