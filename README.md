@@ -135,3 +135,24 @@ python -m paii.cli search "What is the main idea of chapter 2?" --top-k 5
 
 Alternatively, install the package (`pip install -e .`) and use the `paii`
 console script defined in `pyproject.toml` in place of `python -m paii.cli`.
+
+OCR (optional)
+--------------
+Images and scanned PDFs (pages with no extractable text layer) can be
+indexed too, via Tesseract:
+
+```bash
+pip install -e ".[ocr]"     # installs pytesseract + Pillow
+brew install tesseract      # macOS; `apt install tesseract-ocr` on Debian/Ubuntu
+```
+
+Ingest a standalone image:
+
+```bash
+python -m paii.cli image path/to/photo.png --source "receipt"
+```
+
+`pdf` ingestion already does this automatically — any PDF page with little
+or no extractable text gets OCR'd as a fallback, transparently, with no
+extra flags needed. Disable it with `PdfProcessor(use_ocr=False)` if you'd
+rather skip unreadable scanned pages than pay the OCR cost.

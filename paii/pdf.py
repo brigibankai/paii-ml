@@ -11,12 +11,56 @@ logger = logging.getLogger(__name__)
 class PdfProcessor:
     """Extract and chunk text from PDF files with paragraph-aware chunks."""
 
-    def __init__(self, chunk_size: int = 500, chunk_overlap: int = 50, min_chunk_chars: int = 40):
+    def __init__(
+        self,
+        chunk_size: int = 500,
+        chunk_overlap: int = 50,
+        min_chunk_chars: int = 40,
+        use_ocr: bool = True,
+        ocr_min_text_chars: int = 20,
+        ocr_dpi: int = 300,
+        ocr_processor=None,
+    ):
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
         # Paragraphs shorter than this (headers, page numbers, stray lines)
         # get merged into a neighboring chunk instead of embedded standalone.
         self.min_chunk_chars = min_chunk_chars
+        # If a page's extractable text layer is shorter than this (e.g. a
+        # scanned page with only a stray watermark as real text), fall back
+        # to OCR-ing a rendered image of the page instead.
+        self.use_ocr = use_ocr
+        self.ocr_min_text_chars = ocr_min_text_chars
+        self.ocr_dpi = ocr_dpi
+        self._ocr_processor = ocr_processor
+
+    def _get_ocr_processor(self):
+        if self._ocr_processor is None:
+            from paii.ocr import OCRProcessor
+
+            self._ocr_processor = OCRProcessor()
+        return self._ocr_processor
+
+    def _needs_ocr(self, text: str) -> bool:
+        return self.use_ocr and len(text.strip()) < self.ocr_min_text_chars
+
+    def _ocr_fallback(self, page, page_num: int) -> str:
+        """Render a page with little/no extractable text to an image and
+        OCR it. Never raises — a handful of unreadable scanned pages (or
+        Tesseract not being installed) shouldn't abort the whole ingest,
+        so a failure here just leaves that page's text empty."""
+        try:
+            import io
+
+            from PIL import Image
+
+            logger.info(f"Page {page_num} has no extractable text layer, running OCR")
+            pix = page.get_pixmap(dpi=self.ocr_dpi)
+            image = Image.open(io.BytesIO(pix.tobytes("png")))
+            return self._get_ocr_processor().extract_text(image)
+        except Exception as exc:
+            logger.warning(f"OCR failed for page {page_num}: {exc}")
+            return ""
 
     def extract_text_pages(self, pdf_path: str) -> List[str]:
         try:
@@ -31,7 +75,12 @@ class PdfProcessor:
         logger.info(f"Extracting text from {pdf_path}")
         try:
             doc = fitz.open(str(pdf_path))
-            pages = [page.get_text("text") for page in doc]
+            pages = []
+            for page_num, page in enumerate(doc, start=1):
+                text = page.get_text("text")
+                if self._needs_ocr(text):
+                    text = self._ocr_fallback(page, page_num) or text
+                pages.append(text)
             doc.close()
             logger.info(f"Extracted text from {len(pages)} pages")
             return pages
